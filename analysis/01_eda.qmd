@@ -1,6 +1,8 @@
 ---
 title: "Exploratory data analysis: IBM AML HI-Small"
 format: html
+    code-fold: true
+    embed-resources: true
 ---
 
 ## Raw file check
@@ -23,8 +25,64 @@ pd.read_csv(RAW, nrows=5)[["From Bank", "To Bank"]]
 ```
 
 **Interpretation:**
+
 - The file has 11 columns, and each row represents one transaction.
 - The two columns named "Account" were renamed to `from_account` and `to_account` to match `from_bank` and `to_bank`.
 - Bank codes such as "010" are identifiers, not numbers. They were kept as text, because reading them as numbers drops the leading zeros and would merge different banks (e.g., "010" and "10").
 - To check on the full data: rows are not sorted by time, and four of the five rows are self-transfers labelled "Reinvestment".
 
+## Converted data
+
+Check that the Parquet file has the intended column names and types.
+Column meanings and caveats are documented in the [data dictionary](../docs/data_dictionary.md).
+
+```{python}
+PARQUET = "../data/processed/transactions.parquet"
+
+duckdb.sql(f"DESCRIBE SELECT * FROM '{PARQUET}'").df()[["column_name", "column_type"]]
+```
+
+## Completeness and ranges
+
+Count any missing values and check the range of time and amounts.
+
+```{python}
+summary = duckdb.sql(f"""
+    SELECT
+        count(*)                          AS "Rows",
+        count(*) - count(ts)              AS "Missing timestamps",
+        count(*) - count(amount_paid)     AS "Missing amount",
+        count(*) - count(is_laundering)   AS "Missing labels",
+        min(ts)                           AS "First transaction",
+        max(ts)                           AS "Last transaction",
+        min(amount_paid)                  AS "Minimum amount paid",
+        max(amount_paid)                  AS "Maximum amount paid"
+    FROM '{PARQUET}'
+""").df().T
+
+summary.columns = ["Value"]
+summary
+```
+
+**Interpretation**
+- All rows have a timestamp, an amount and a label. Therefore, no rows need to be dropped or imputed.
+- Transactions run from 2022-09-01 to 2022-09-18. The daily volume below checks how activity is spread over these days.
+- Amount paid ranges from 0.000001 to about 1.05 trillion. Amounts are in different currencies, so they cannot be compared directly. I check amounts by currency in a later section. 
+
+### Daily volume
+
+Count transactions and laundering transactions per day.
+
+```{python}
+duckdb.sql(f"""
+    SELECT
+        ts::DATE            AS day,
+        count(*)            AS n_txn,
+        sum(is_laundering)  AS n_laundering
+    FROM '{PARQUET}'
+    GROUP BY day
+    ORDER BY day
+""").df()
+```
+
+**Interpretation**
