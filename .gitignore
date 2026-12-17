@@ -1,1 +1,4 @@
 data/
+.quarto/
+analysis/*.html
+analysis/*_files/

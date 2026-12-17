@@ -1,0 +1,30 @@
+---
+title: "Exploratory data analysis: IBM AML HI-Small"
+format: html
+---
+
+## Raw file check
+
+Before converting the CSV, check how it should be read. First, view the raw rows with every column read as text, so nothing is changed.
+
+```{python}
+import duckdb
+import pandas as pd
+
+RAW = "../data/raw/HI-Small_Trans.csv"
+
+duckdb.sql(f"SELECT * FROM read_csv('{RAW}', all_varchar = true) LIMIT 5").df()
+```
+
+Next, read the same rows with pandas defaults to see what automatic type detection does to the bank codes.
+
+```{python}
+pd.read_csv(RAW, nrows=5)[["From Bank", "To Bank"]]
+```
+
+**Interpretation:**
+- The file has 11 columns, and each row represents one transaction.
+- The two columns named "Account" were renamed to `from_account` and `to_account` to match `from_bank` and `to_bank`.
+- Bank codes such as "010" are identifiers, not numbers. They were kept as text, because reading them as numbers drops the leading zeros and would merge different banks (e.g., "010" and "10").
+- To check on the full data: rows are not sorted by time, and four of the five rows are self-transfers labelled "Reinvestment".
+
