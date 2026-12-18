@@ -74,15 +74,21 @@ summary
 Count transactions and laundering transactions per day.
 
 ```{python}
-duckdb.sql(f"""
+daily = duckdb.sql(f"""
     SELECT
-        ts::DATE            AS day,
-        count(*)            AS n_txn,
-        sum(is_laundering)  AS n_laundering
+        ts::DATE AS "Day",
+        count(*) AS "Transactions",
+        sum(is_laundering) AS "Laundering transactions",
+        round(100.0 * sum(is_laundering) / count(*), 2) AS "Laundering share (%)"
     FROM '{PARQUET}'
-    GROUP BY day
-    ORDER BY day
+    GROUP BY "Day"
+    ORDER BY "Day"
 """).df()
+daily
 ```
 
 **Interpretation**
+- From 2022-09-01 to 09-10, the data has 200,000 to 1.1 million transactions a day, and about 0.03% to 0.2% of them are laundering.
+- From 09-11 onward, daily volume drops to a few hundred or fewer, and about 60% of transactions are laundering. Normal activity seems to stop after day 10, and only the remaining steps of laundering chains continue.
+- Weekends (09-03, 09-04, 09-10) have about half the weekday volume but a similar number of laundering transactions, so the laundering share roughly doubles.
+- A test set taken from the last days would therefore be mostly laundering and would not reflect real monitoring. The train/test split is decided in a later section with this in mind.
