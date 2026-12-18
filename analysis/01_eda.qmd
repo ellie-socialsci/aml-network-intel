@@ -10,6 +10,7 @@ format: html
 Before converting the CSV, check how it should be read. First, view the raw rows with every column read as text, so nothing is changed.
 
 ```{python}
+#| label: setup
 import duckdb
 import pandas as pd
 
@@ -78,7 +79,7 @@ daily = duckdb.sql(f"""
     SELECT
         ts::DATE AS "Day",
         count(*) AS "Transactions",
-        sum(is_laundering) AS "Laundering transactions",
+        sum(is_laundering) :: INTEGER AS "Laundering transactions",
         round(100.0 * sum(is_laundering) / count(*), 2) AS "Laundering share (%)"
     FROM '{PARQUET}'
     GROUP BY "Day"
@@ -92,3 +93,25 @@ daily
 - From 09-11 onward, daily volume drops to a few hundred or fewer, and about 60% of transactions are laundering. Normal activity seems to stop after day 10, and only the remaining steps of laundering chains continue.
 - Weekends (09-03, 09-04, 09-10) have about half the weekday volume but a similar number of laundering transactions, so the laundering share roughly doubles.
 - A test set taken from the last days would therefore be mostly laundering and would not reflect real monitoring. The train/test split is decided in a later section with this in mind.
+
+### Duplicates
+
+Checks whether any transaction appears more than once with identical values in every column.
+
+```{python}
+dups = duckdb.sql(f"""
+    SELECT
+        * EXCLUDE (txn_id),
+        count(*) AS "Copies"
+    FROM '{PARQUET}'
+    GROUP BY ALL
+    HAVING count(*) > 1
+    ORDER BY ts
+""").df()
+dups
+```
+
+**Interpretation**
+- 9 groups of exact duplicates (18 rows, 0.0004% of all transactions) were found.
+- All are tiny Bitcoin amounts and none are labelled as laundering. They come in pairs within the same minute: an ACH payment that buys Bitcoin, then a transfer of that Bitcoin to another bank.
+- Timestamps are recorded only to the minute, so these may be genuine repeated transactions rather than errors. Because they are few and not laundering, they are kept as they are.
